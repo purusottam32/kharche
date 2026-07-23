@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "noEmit": false,
+    "rootDir": "..",
+    "outDir": "./dist/types",
+    "paths": {
+      "@/*": ["../src/*"],
+      "@/assets/*": ["../assets/*"]
+    }
+  },
+  "include": ["./entry.ts", "../src/**/*.ts", "../src/**/*.tsx", "../nativewind-env.d.ts", "../declarations.d.ts"]
+}

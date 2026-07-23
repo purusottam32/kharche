@@ -1,0 +1,23 @@
+{
+  "projectId": "822eda08-dee6-4fc7-96e5-de760f110ec9",
+  "shape": "package",
+  "pkg": "kharche",
+  "globalName": "KharcheDS",
+  "buildCmd": "node .design-sync/build-web-dist.mjs",
+  "readmeHeader": ".design-sync/conventions.md",
+  "cssEntry": ".design-sync/dist/kharche.css",
+  "tsconfig": "./tsconfig.json",
+  "componentSrcMap": {
+    "SafeAreaProvider": null
+  },
+  "provider": {
+    "component": "SafeAreaProvider"
+  },
+  "overrides": {
+    "Sheet": { "cardMode": "single", "viewport": "390x640" },
+    "Screen": { "cardMode": "single", "viewport": "390x700" },
+    "AppHeader": { "cardMode": "column" },
+    "Card": { "cardMode": "column" },
+    "EmptyState": { "cardMode": "column" }
+  }
+}

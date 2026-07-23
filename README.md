@@ -1,56 +1,70 @@
-# Welcome to your Expo app 👋
+# Kharche 🪙
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Student expense & lending tracker — a dark-first, offline-only mobile app for logging daily micro-spends, tracking peer lending, and getting a daily 8 PM nudge about unsettled dues. Built from `Kharche_PRD_v1.0`.
 
-## Get started
+## Stack
 
-1. Install dependencies
+| Layer | Choice |
+| --- | --- |
+| Framework | React Native 0.86 · Expo SDK 57 · TypeScript (strict) |
+| Routing | Expo Router (typed routes) — tabs: Kharcha / Lending / Overview |
+| Styling | NativeWind 4 (Tailwind tokens in `tailwind.config.js`) |
+| State | Zustand + `persist` middleware |
+| Storage | AsyncStorage behind an MMKV-shaped adapter (`src/lib/storage.ts`) |
+| Notifications | expo-notifications — local daily trigger, no server |
+| Charts | Plain Views + Reanimated (no chart library) |
 
-   ```bash
-   npm install
-   ```
+React Compiler is enabled (`app.json → experiments.reactCompiler`), so components are auto-memoized — do not add manual `memo`/`useMemo` unless profiling says otherwise.
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run it
 
 ```bash
-npm run reset-project
+npm install
+npm start          # Expo Go / dev client
+npm run android    # launch on Android
+npm run lint       # ESLint
+npx tsc --noEmit   # type check
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Architecture
 
-### Other setup steps
+```
+src/
+  app/                     # Expo Router routes (thin — screens compose features)
+    _layout.tsx            # hydration gate, error boundary, notification sync/routing
+    onboarding.tsx         # 3-slide intro + notification permission rationale
+    (tabs)/                # Kharcha | Lending | Overview
+  components/ui/           # design-system primitives (Button, Card, Sheet, Fab, …)
+  features/
+    expenses/              # store + entry sheet + list row
+    lending/               # store + entry sheet + cards + owe banner
+    overview/              # 7-day bar chart + category breakdown
+  lib/                     # storage, notifications, format (INR), dates, id, analytics
+  constants/               # categories, limits, all user-facing strings
+  theme/                   # palette.js = single source of color truth
+  store/                   # settings (notification time, onboarding, banner dismissal)
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Key invariants:
 
-## Learn more
+- **All colors** come from `src/theme/palette.js` (consumed by both Tailwind and TS). Never hardcode a hex in a component.
+- **All copy** lives in `src/constants/strings.ts`.
+- **Storage keys** (`kharche:expenses`, `kharche:lendings`, `kharche:settings`) follow PRD §6.3; entries are capped at 1,000 per type (PRD §8.1). Zustand persist wraps each array in its versioned envelope under those keys.
+- **Reminder logic** (PRD §6.4): `syncDailyReminder` cancels + reschedules the single daily notification on launch, on foreground, and on every lending change. It only schedules while unsettled `taken` entries exist and permission is granted.
 
-To learn more about developing your project with Expo, look at the following resources:
+## Swapping in MMKV (production dev-client build)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+`src/lib/storage.ts` is the only file to touch: replace the AsyncStorage calls with a `react-native-mmkv` instance. Everything else (stores, keys, screens) is unchanged. MMKV was not used in the MVP so the app runs in Expo Go.
 
-## Join the community
+## Analytics
 
-Join our community of developers creating universal apps.
+`src/lib/analytics.ts` is a typed facade for the PRD events (`expense_add`, `lending_add`, `settle`, `notification_open`). It no-ops unless `EXPO_PUBLIC_POSTHOG_API_KEY` is set; wire PostHog there in v1.1. Never hardcode the key.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Shipping
+
+```bash
+npx eas build --platform android --profile production   # APK/AAB
+npx eas build --platform ios                             # TestFlight
+```
+
+Known MVP caveats (PRD §8): data is device-local and lost on uninstall (backup planned v1.1); notification permission can be denied — the app degrades gracefully and the in-app banner still shows.
