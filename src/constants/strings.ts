@@ -25,6 +25,7 @@ export const STRINGS = {
     skip: 'Skip for now',
     invalidPhone: 'Enter a valid 10-digit Indian mobile number.',
     invalidOtp: 'That code doesn’t match. Please re-check.',
+    otpSendFailed: 'Couldn’t send the OTP. Check the number and your connection, then try again.',
     phoneUserName: 'Kharche user',
   },
   settings: {
@@ -34,6 +35,20 @@ export const STRINGS = {
     offlineSubtitle: 'Sign in to attach an account — your entries stay on this device either way.',
     signIn: 'Sign in',
     signOut: 'Sign out',
+    cloudBackup: 'Cloud Backup',
+    backupSignedOutTitle: 'Change phones without losing anything',
+    backupSignedOutSubtitle:
+      'Sign in first — then you can turn on backup and get your entries back on any new phone.',
+    backupOfferTitle: 'Keep your kharcha safe',
+    backupOfferSubtitle:
+      'Automatic backup of your expenses and lending history, restored the moment you sign in on a new phone.',
+    backupUpgrade: 'See plans',
+    backupOnTitle: 'Backup is on',
+    backupLastSynced: (time: string) => `Last backed up at ${time}`,
+    backupNeverSynced: 'Waiting for the first backup…',
+    backupSyncing: 'Backing up…',
+    backupFailed: 'Backup failed — Kharche will retry on its own.',
+    manageSubscription: 'Manage subscription',
     preferences: 'Preferences',
     dailyReminder: 'Daily reminder',
     reminderValue: '8:00 PM',
@@ -125,6 +140,27 @@ export const STRINGS = {
         body: 'If you owe someone, Kharche reminds you every evening — so you never ghost a friend who helped you out.',
       },
     ],
+  },
+  paywall: {
+    title: 'Kharche Backup',
+    subtitle:
+      'Your entries live on this phone. Backup keeps a copy safe so a lost, broken or brand-new phone doesn’t mean starting over.',
+    benefits: [
+      'Every expense and lending entry backed up automatically',
+      'Sign in on a new phone and everything comes back',
+      'Kharche stays fully offline — backup just runs quietly in the background',
+    ],
+    subscribe: 'Subscribe',
+    restore: 'Restore purchases',
+    notNow: 'Not now',
+    /** Store review requires renewal terms be visible before purchase. */
+    terms:
+      'Payment is charged to your store account. The subscription renews automatically unless cancelled at least 24 hours before the period ends. Manage or cancel any time in your store account settings.',
+    unavailable:
+      'Plans aren’t available right now. Check your connection and try again in a moment.',
+    purchaseFailed: 'That didn’t go through. You have not been charged.',
+    restoreNone: 'No previous purchase found for this store account.',
+    restored: 'Backup restored — your data will sync shortly.',
   },
   notifications: {
     reminderTitle: 'Kharche reminder',

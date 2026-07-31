@@ -28,6 +28,12 @@ expo-env.d.ts
 .env.*
 !.env.example
 
+# Firebase native config — not strictly secret (they ship inside the app binary),
+# but kept out of git so the repo carries no project identity. Supply them to
+# builds with `eas env:create --type file`.
+google-services.json
+GoogleService-Info.plist
+
 # Metro
 .metro-health-check*
 

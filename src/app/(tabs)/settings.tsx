@@ -9,6 +9,7 @@ import { Screen } from '@/components/ui/screen';
 import { SectionLabel } from '@/components/ui/section-label';
 import { STRINGS } from '@/constants/strings';
 import { useAuthStore } from '@/features/auth/store';
+import { CloudBackupCard } from '@/features/backup/components/cloud-backup-card';
 import { colors } from '@/theme/colors';
 
 function InfoRow({
@@ -95,6 +96,13 @@ export default function SettingsScreen() {
 
         <Animated.View entering={FadeInDown.duration(350).delay(80)}>
           <View className="gap-4">
+            <SectionLabel className="pt-2">{STRINGS.settings.cloudBackup}</SectionLabel>
+            <CloudBackupCard />
+          </View>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.duration(350).delay(160)}>
+          <View className="gap-4">
             <SectionLabel className="pt-2">{STRINGS.settings.preferences}</SectionLabel>
             <Card>
               <InfoRow
@@ -106,7 +114,7 @@ export default function SettingsScreen() {
           </View>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.duration(350).delay(160)}>
+        <Animated.View entering={FadeInDown.duration(350).delay(240)}>
           <View className="gap-4">
             <SectionLabel className="pt-2">{STRINGS.settings.about}</SectionLabel>
             <Card>

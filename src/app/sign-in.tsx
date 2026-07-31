@@ -1,8 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Google from 'expo-auth-session/providers/google';
 import * as Haptics from 'expo-haptics';
-import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -11,58 +9,44 @@ import { LabeledInput } from '@/components/ui/labeled-input';
 import { Screen } from '@/components/ui/screen';
 import { STRINGS } from '@/constants/strings';
 import { useAuthStore } from '@/features/auth/store';
-import {
-  fetchGoogleProfile,
-  googleClientIds,
-  isGoogleConfigured,
-  normalizePhone,
-  requestOtp,
-  verifyOtp,
-} from '@/lib/auth';
+import { isGoogleConfigured, normalizePhone, requestOtp, signInWithGoogle, verifyOtp } from '@/lib/auth';
 import { playSound } from '@/lib/sound';
 import { colors } from '@/theme/colors';
 
-// Completes the OAuth redirect when the browser bounces back to the app.
-WebBrowser.maybeCompleteAuthSession();
-
 type Step = { kind: 'method' } | { kind: 'otp'; phone: string };
 
-/**
- * Own component so Google.useAuthRequest only runs when client IDs exist —
- * the hook throws without them, which would crash the whole screen.
- */
+/** Opens the native Google sheet; the idToken it returns becomes a Firebase session. */
 function GoogleButton({ onError }: { onError: (message: string) => void }) {
   const signIn = useAuthStore((s) => s.signIn);
-  const [request, response, promptAsync] = Google.useAuthRequest(googleClientIds());
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (response?.type !== 'success') return;
-    const accessToken = response.authentication?.accessToken;
-    if (!accessToken) return;
-    void (async () => {
-      const profile = await fetchGoogleProfile(accessToken);
-      if (!profile) {
-        onError(STRINGS.auth.googleFailed);
-        return;
-      }
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      playSound('chime');
-      signIn({
-        id: `google:${profile.id}`,
-        name: profile.name,
-        email: profile.email,
-        provider: 'google',
-      });
-    })();
-  }, [response, signIn, onError]);
+  const handlePress = async () => {
+    setBusy(true);
+    const result = await signInWithGoogle();
+    setBusy(false);
+
+    if (result.status === 'cancelled') return;
+    if (result.status === 'failed') {
+      onError(STRINGS.auth.googleFailed);
+      return;
+    }
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    playSound('chime');
+    signIn({
+      id: result.profile.id,
+      name: result.profile.name,
+      email: result.profile.email,
+      provider: 'google',
+    });
+  };
 
   return (
     <Button
       label={STRINGS.auth.continueGoogle}
       variant="secondary"
       icon="logo-google"
-      onPress={() => void promptAsync()}
-      disabled={!request}
+      onPress={() => void handlePress()}
+      disabled={busy}
     />
   );
 }
@@ -103,11 +87,14 @@ export default function SignInScreen() {
     setBusy(true);
     const sent = await requestOtp(phone);
     setBusy(false);
-    if (sent.ok) {
-      setError(null);
-      setOtp('');
-      setStep({ kind: 'otp', phone });
+    if (!sent.ok) {
+      setError(STRINGS.auth.otpSendFailed);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
     }
+    setError(null);
+    setOtp('');
+    setStep({ kind: 'otp', phone });
   };
 
   const handleVerify = async () => {

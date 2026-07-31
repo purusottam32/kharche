@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Kharche cloud backup: each signed-in user may read and write exactly one
+// document — their own. Nothing is world-readable and there are no queries
+// across users, so a single ownership check covers the whole surface.
+//
+// Known gap (documented, accepted for v1): this checks identity, not
+// subscription. The paywall is enforced client-side in features/backup/sync.ts.
+// To enforce it server-side later, have a RevenueCat webhook write an
+// `entitled` flag onto the user document and require it here.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

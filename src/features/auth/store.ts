@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { signOutEverywhere } from '@/lib/auth';
 import { kvStorage, STORAGE_KEYS } from '@/lib/storage';
 
 export type AuthProvider = 'google' | 'phone';
@@ -37,8 +38,13 @@ export const useAuthStore = create<AuthState>()(
       setHydrated: () => set({ hydrated: true }),
       signIn: (user) => set({ user, authChoiceMade: true }),
       skipSignIn: () => set({ user: null, authChoiceMade: true }),
-      // Signing out returns to the sign-in screen (it still offers Skip).
-      signOut: () => set({ user: null, authChoiceMade: false }),
+      // Signing out returns to the sign-in screen (it still offers Skip). The
+      // Firebase/Google session goes with it, which is what stops cloud backup —
+      // leaving it attached would keep uploading for an account nobody is using.
+      signOut: () => {
+        void signOutEverywhere();
+        set({ user: null, authChoiceMade: false });
+      },
     }),
     {
       name: STORAGE_KEYS.auth,

@@ -1,16 +1,29 @@
+import {
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPhoneNumber,
+  signOut as firebaseSignOut,
+} from '@react-native-firebase/auth';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
+
+import { getFirebaseAuth, isFirebaseConfigured } from '@/lib/firebase';
 import { createId } from '@/lib/id';
 
 /**
  * Auth providers for the sign-in screen.
  *
- * Google: OAuth via expo-auth-session. Requires client IDs in env
- * (EXPO_PUBLIC_GOOGLE_*_CLIENT_ID — see .env.example); without them the
- * button explains what to configure instead of crashing.
+ * Both paths mint a real Firebase session when the native Firebase config is
+ * present — that session's UID is what cloud backup keys its Firestore document
+ * on. Without the config (a build where Firebase setup is not finished yet) both
+ * fall back to a local-only identity: sign-in still works, backup simply cannot.
  *
- * Phone: UI-complete OTP flow backed by a DEV verifier (code 123456) so the
- * flow works end-to-end offline. Wire `requestOtp`/`verifyOtp` to a real
- * SMS backend (Firebase Auth / Supabase + SMS provider) before release —
- * both return shapes are already backend-compatible.
+ * Google: native sign-in sheet via @react-native-google-signin, whose idToken is
+ * exchanged for a Firebase credential. Requires client IDs in env
+ * (EXPO_PUBLIC_GOOGLE_*_CLIENT_ID — see .env.example); without them the button
+ * explains what to configure instead of crashing.
+ *
+ * Phone: Firebase phone auth. The OTP is sent and verified by Firebase, so no
+ * SMS provider of our own is involved.
  */
 
 export interface GoogleClientIds {
@@ -27,29 +40,71 @@ export function googleClientIds(): GoogleClientIds {
   };
 }
 
+/**
+ * The web client ID is the one that matters: it is what Google signs the idToken
+ * for, and that token is what Firebase accepts.
+ */
 export function isGoogleConfigured(): boolean {
-  const ids = googleClientIds();
-  return Boolean(ids.webClientId || ids.iosClientId || ids.androidClientId);
+  return Boolean(googleClientIds().webClientId);
 }
 
-export interface GoogleProfile {
+export interface SignedInProfile {
+  /** Firebase UID when Firebase is configured, otherwise a local synthetic id. */
   id: string;
   name: string;
   email: string;
 }
 
-/** Fetch the signed-in user's profile with the OAuth access token. */
-export async function fetchGoogleProfile(accessToken: string): Promise<GoogleProfile | null> {
+let googleConfigured = false;
+
+function configureGoogleSignIn(): void {
+  if (googleConfigured) return;
+  const ids = googleClientIds();
+  GoogleSignin.configure({
+    webClientId: ids.webClientId,
+    iosClientId: ids.iosClientId,
+  });
+  googleConfigured = true;
+}
+
+export type GoogleSignInResult =
+  | { status: 'success'; profile: SignedInProfile }
+  /** Sheet dismissed — the caller should stay silent rather than show an error. */
+  | { status: 'cancelled' }
+  | { status: 'failed' };
+
+export async function signInWithGoogle(): Promise<GoogleSignInResult> {
+  if (!isGoogleConfigured()) return { status: 'failed' };
   try {
-    const res = await fetch('https://www.googleapis.com/userinfo/v2/me', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { id?: string; name?: string; email?: string };
-    if (!data.id) return null;
-    return { id: data.id, name: data.name ?? data.email ?? 'Google user', email: data.email ?? '' };
+    configureGoogleSignIn();
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const result = await GoogleSignin.signIn();
+    if (result.type !== 'success') return { status: 'cancelled' };
+
+    const { idToken, user } = result.data;
+    const fallbackName = user.name ?? user.email ?? 'Google user';
+
+    if (!idToken || !isFirebaseConfigured()) {
+      return {
+        status: 'success',
+        profile: { id: `google:${user.id}`, name: fallbackName, email: user.email },
+      };
+    }
+
+    const credential = await signInWithCredential(
+      getFirebaseAuth(),
+      GoogleAuthProvider.credential(idToken),
+    );
+    return {
+      status: 'success',
+      profile: {
+        id: credential.user.uid,
+        name: credential.user.displayName ?? fallbackName,
+        email: credential.user.email ?? user.email,
+      },
+    };
   } catch {
-    return null;
+    return { status: 'failed' };
   }
 }
 
@@ -61,19 +116,63 @@ export function normalizePhone(raw: string): string | null {
   return `+91${local}`;
 }
 
-/** DEV OTP — replace with a real SMS backend before release. */
+/** Offline fallback code, used only in builds without Firebase configured. */
 export const DEV_OTP_CODE = '123456';
 
-export async function requestOtp(_phone: string): Promise<{ ok: boolean }> {
-  // Real implementation: call your SMS backend here.
-  return { ok: true };
+/**
+ * Held between requestOtp and verifyOtp. Safe as module state because the sign-in
+ * screen drives this strictly sequentially — send, wait, verify.
+ */
+type PhoneConfirmation = Awaited<ReturnType<typeof signInWithPhoneNumber>>;
+
+let pendingConfirmation: PhoneConfirmation | null = null;
+
+export async function requestOtp(phone: string): Promise<{ ok: boolean }> {
+  if (!isFirebaseConfigured()) return { ok: true };
+  try {
+    pendingConfirmation = await signInWithPhoneNumber(getFirebaseAuth(), phone);
+    return { ok: true };
+  } catch {
+    pendingConfirmation = null;
+    return { ok: false };
+  }
 }
 
 export async function verifyOtp(
   phone: string,
   code: string,
 ): Promise<{ ok: true; userId: string } | { ok: false }> {
-  // Real implementation: verify against your SMS backend here.
-  if (code.trim() === DEV_OTP_CODE) return { ok: true, userId: `phone:${phone}:${createId()}` };
-  return { ok: false };
+  if (!isFirebaseConfigured()) {
+    if (code.trim() === DEV_OTP_CODE) return { ok: true, userId: `phone:${phone}:${createId()}` };
+    return { ok: false };
+  }
+  if (!pendingConfirmation) return { ok: false };
+  try {
+    const credential = await pendingConfirmation.confirm(code.trim());
+    pendingConfirmation = null;
+    if (!credential?.user) return { ok: false };
+    return { ok: true, userId: credential.user.uid };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Ends the Firebase session too, so backup stops and the next sign-in starts clean. */
+export async function signOutEverywhere(): Promise<void> {
+  pendingConfirmation = null;
+  if (isGoogleConfigured()) {
+    try {
+      configureGoogleSignIn();
+      await GoogleSignin.signOut();
+    } catch {
+      // Not signed in with Google — nothing to do.
+    }
+  }
+  if (isFirebaseConfigured()) {
+    try {
+      await firebaseSignOut(getFirebaseAuth());
+    } catch {
+      // Already signed out.
+    }
+  }
 }

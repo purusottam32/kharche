@@ -8,6 +8,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ErrorBoundary } from '@/components/error-boundary';
 import { useAuthStore } from '@/features/auth/store';
+import { useBackupSync } from '@/features/backup/sync';
+import { useSubscriptionIdentity } from '@/features/subscription/identity';
+import { useSubscriptionStore } from '@/features/subscription/store';
 import { useAppHydrated } from '@/hooks/use-app-hydrated';
 import { useNotificationRouting } from '@/hooks/use-notification-routing';
 import { useNotificationSync } from '@/hooks/use-notification-sync';
@@ -34,9 +37,16 @@ export default function RootLayout() {
   const hydrated = useAppHydrated();
   const onboardingDone = useSettingsStore((s) => s.onboardingDone);
   const authChoiceMade = useAuthStore((s) => s.authChoiceMade);
+  const initSubscription = useSubscriptionStore((s) => s.init);
 
   useNotificationSync(hydrated);
   useNotificationRouting();
+  useSubscriptionIdentity();
+  useBackupSync(hydrated);
+
+  useEffect(() => {
+    void initSubscription();
+  }, [initSubscription]);
 
   useEffect(() => {
     // Hold the splash screen until persisted data is back in memory,
@@ -59,6 +69,7 @@ export default function RootLayout() {
           >
             <Stack.Protected guard={onboardingDone && authChoiceMade}>
               <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
             </Stack.Protected>
             <Stack.Protected guard={onboardingDone && !authChoiceMade}>
               <Stack.Screen name="sign-in" />
